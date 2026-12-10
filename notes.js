@@ -194,6 +194,7 @@
     view('<header class="head"><h1 class="title">探す</h1><button class="btn btn-sm" id="rnd">ランダム</button></header>' +
       '<div class="stack"><div class="search"><input id="q" class="srch" type="search" placeholder="概念・分野・人物を検索" aria-label="概念・分野・人物を検索" autocomplete="off" enterkeyhint="search"></div>' +
       '<div class="row"><button class="chip" id="full" aria-pressed="false">本文も検索する</button><span class="muted small">別名も対象になります</span></div></div>' +
+      '<a class="ovcta" href="#/q"><span class="t">問いから読む</span><span class="m">1つの問いを複数の学問から見る読み物</span></a>' +
       '<div id="results" class="stack" role="region" aria-live="polite"></div>' +
       '<div id="browse" class="stack" style="gap:var(--s4)">' +
       (recent.length ? '<section><h2 class="sec-h">最近見たノート</h2><div class="chips scroll-x">' + chips(recent) + '</div></section>' : '') +
@@ -269,6 +270,50 @@
       '<div class="md ovread">' + ovMd(c.b) + '</div>' +
       '<nav class="ovnav">' + (k > 0 ? '<a class="btn" href="' + base + '/' + (k - 1) + '"><span class="s">前の章</span>' + esc(chTitle(d.ch[k - 1].t).no || '') + '</a>' : '<span></span>') +
       (k < N_ - 1 ? '<a class="btn btn-primary" href="' + base + '/' + (k + 1) + '"><span class="s">次の章</span>' + esc(chTitle(d.ch[k + 1].t).no || '') + '</a>' : '<a class="btn btn-primary" href="' + base + '">目次に戻る</a>') + '</nav></article>');
+    Q.$app.querySelector('.ovread').addEventListener('click', e => { if (e.target.closest('a.wl')) OVY.set(location.hash, window.scrollY); });
+    const y = OVY.get(location.hash); window.scrollTo(0, y || 0);
+  }
+
+  /* ---------- 問い(1つの問いを複数の学問から見る読み物。節ごとに1画面。概観と同じ作り) ---------- */
+  let qnP = null;
+  const qnLoad = () => (qnP || (qnP = Q.loadAux('qn').catch(e => { qnP = null; throw e; })));
+  const qnKey = t => 'q:' + t;
+  const qnNo = (i, n) => i === 0 ? '導入' : i === n - 1 ? '終' : String(i);
+  async function qlist() {
+    const my = ++token; loadingView();
+    let d; try { await ensure(); d = await qnLoad(); } catch (e) { if (my === token) failView('問いのデータを読み込めませんでした。', e); return; }
+    if (my !== token) return;
+    view(backBar('#/notes', '戻る') + '<article class="note ov"><div class="nhead"><span class="kind">問い</span><h1>問いから読む</h1></div>' +
+      '<p class="ovsub">1つの問いを、複数の学問から見る読み物です。全' + d.list.length + '本。</p>' +
+      '<nav class="rows ovtoc" aria-label="問いの一覧">' + d.list.map(q => { const p = ovPos(qnKey(q.t)); return '<a class="row-link" href="#/q/' + enc(q.t) + '"><span class="ovt">' + esc(q.t) + '<span class="muted small" style="display:block">' + esc(q.f.join('・')) + (p >= 0 ? '　読みかけ' : '') + '</span></span></a>'; }).join('') + '</nav>' +
+      '<div class="notice" role="note">AIが書いた読み物です。確信の持てない事実には(要確認)を付けています。年号・数値・人名は、引用する前に原典で確かめてください。</div></article>');
+    bindBack('#/notes'); window.scrollTo(0, 0);
+  }
+  async function question(title, k) {
+    const my = ++token; loadingView();
+    let d; try { await ensure(); d = await qnLoad(); } catch (e) { if (my === token) failView('問いのデータを読み込めませんでした。', e); return; }
+    if (my !== token) return;
+    const q = d.list.find(x => x.t === title);
+    if (!q) { view(backBar('#/q', '戻る') + '<p>「' + esc(title) + '」という問いはありません。</p><a class="btn" href="#/q">問いの一覧へ</a>'); bindBack('#/q'); return; }
+    const base = '#/q/' + enc(title), N_ = q.ch.length, key = qnKey(title);
+    if (k === null || !(k >= 0 && k < N_)) {
+      const last = ovPos(key), start = last >= 0 && last < N_ ? last : 0;
+      view(backBar('#/q', '戻る') +
+        '<article class="note ov"><div class="nhead"><span class="kind">問い</span><h1>' + esc(q.t) + '</h1></div>' +
+        '<p class="ovsub">' + esc(q.f.join('・')) + '</p>' +
+        '<p class="muted small">全' + N_ + '節・約' + (Math.round(q.c / 100) * 100).toLocaleString() + '字</p>' +
+        '<a class="btn btn-primary btn-block" href="' + base + '/' + start + '">' + (last > 0 ? '続きから読む(' + (last + 1) + '節め)' : '最初から読む') + '</a>' +
+        '<nav class="rows ovtoc" aria-label="節の一覧">' + q.ch.map((c, i) => '<a class="row-link' + (i === last ? ' cur' : '') + '" href="' + base + '/' + i + '"><span class="ovno">' + esc(qnNo(i, N_)) + '</span><span class="ovt">' + esc(c.t) + '</span></a>').join('') + '</nav>' +
+        '<div class="notice" role="note">AIが書いた読み物です。確信の持てない事実には(要確認)を付けています。年号・数値・人名は、引用する前に原典で確かめてください。</div>' +
+        '<a class="btn btn-block" href="#/q">問いの一覧へ</a></article>');
+      bindBack('#/q'); window.scrollTo(0, 0); return;
+    }
+    const c = q.ch[k]; ovSave(key, k);
+    Q.view('<header class="qhead"><a class="btn btn-quiet" href="' + base + '" id="toc">← 目次</a><span class="cnt">' + (k + 1) + ' / ' + N_ + '</span></header>' +
+      '<article class="note ov"><div class="nhead"><span class="kind">' + esc(q.t) + '</span><h1>' + esc(c.t) + '</h1></div>' +
+      '<div class="md ovread">' + ovMd(c.b) + '</div>' +
+      '<nav class="ovnav">' + (k > 0 ? '<a class="btn" href="' + base + '/' + (k - 1) + '"><span class="s">前の節</span></a>' : '<span></span>') +
+      (k < N_ - 1 ? '<a class="btn btn-primary" href="' + base + '/' + (k + 1) + '"><span class="s">次の節</span></a>' : '<a class="btn btn-primary" href="' + base + '">目次に戻る</a>') + '</nav></article>');
     Q.$app.querySelector('.ovread').addEventListener('click', e => { if (e.target.closest('a.wl')) OVY.set(location.hash, window.scrollY); });
     const y = OVY.get(location.hash); window.scrollTo(0, y || 0);
   }
@@ -351,6 +396,8 @@
   function route(h) {
     const fm = /^#\/fields(?:\/(.*))?$/.exec(h);
     if (fm) { let nm = ''; try { nm = decodeURIComponent(fm[1] || ''); } catch (e) { nm = fm[1] || ''; } fieldsPage(nm); return; }
+    const qm = /^#\/q(?:\/([^/]+)(?:\/(\d+))?)?$/.exec(h);
+    if (qm) { if (qm[1] === undefined) { qlist(); return; } let nm; try { nm = decodeURIComponent(qm[1]); } catch (e) { nm = qm[1]; } question(nm, qm[2] === undefined ? null : +qm[2]); return; }
     const om = /^#\/ov\/([^/]+)(?:\/(\d+))?$/.exec(h);
     if (om) { let nm; try { nm = decodeURIComponent(om[1]); } catch (e) { nm = om[1]; } overview(nm, om[2] === undefined ? null : +om[2]); return; }
     const m = /^#\/n\/(.+)$/.exec(h);
